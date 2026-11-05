@@ -627,12 +627,12 @@ function renderWishlist(){
     const claimCell=canClaim?`<input type="checkbox" class="gift-check"${g.claimed?' checked':''} onchange="toggleClaim(${g.id},this.checked)" title="${g.claimed?'Unclaim':'Claim'}">`:'';
     const nameStruck=(g.archived||(!isOwnList&&g.claimed))?'struck':'';
     const typeTag=g.archived?`<span class="tag archived">archived</span>`:g.isSuggestion?`<span class="tag idea">idea</span>`:`<span class="tag wishlist">wishlist</span>`;
-    const claimedDisplay=(!isOwnList&&g.claimed)?`<span class="tag claimed-tag">${g.claimedBy}</span>`:(isOwnList&&g.claimed&&!g.archived)?`<span style="font-size:13px;color:var(--text2)">${g.claimedBy}</span>`:'';
+    const claimedDisplay=(!isOwnList&&g.claimed)?`<span class="tag claimed-tag">${g.claimedBy}</span>`:'';
     const commentCell=g.comment?`<span style="font-size:13px;color:var(--text2);font-style:italic">${g.comment.replace(/\n/g,' · ')}</span>`:'';
     const linkCell=g.link?`<a href="${g.link}" target="_blank" class="link-btn" title="View link"><i class="ti ti-external-link"></i></a>`:'';
     const archiveTitle=g.archived?'Unarchive':'Archive';
     const archiveIcon=g.archived?'ti-archive-off':'ti-archive';
-    const rowClass=[g.claimed&&!g.archived?'row-claimed':'',g.archived?'row-archived':'',g.isSuggestion&&!g.archived?'row-idea':''].filter(Boolean).join(' ');
+    const rowClass=[(!isOwnList&&g.claimed&&!g.archived)?'row-claimed':'',g.archived?'row-archived':'',g.isSuggestion&&!g.archived?'row-idea':''].filter(Boolean).join(' ');
     return `<tr class="${rowClass}">
       <td class="col-claim">${claimCell}</td>
       <td class="col-name"><div class="cell-name ${nameStruck}">${g.name}</div></td>
