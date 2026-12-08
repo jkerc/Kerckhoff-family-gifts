@@ -654,7 +654,7 @@ function renderToolbar(person,isOwnList){
     ?`<button class="btn-sm solid" onclick="openAddGift()"><i class="ti ti-plus"></i> Add gift</button>`
     :`<button class="btn-sm pink" onclick="openSuggestGift()"><i class="ti ti-bulb"></i> Add idea</button>`;
   const dragHint=isOwnList&&!state.sortCol
-    ?`<span style="font-size:12px;color:var(--text3);display:flex;align-items:center;gap:3px"><i class="ti ti-grip-vertical" style="font-size:13px"></i> Drag rows to reorder</span>`
+    ?`<span style="font-size:12px;color:var(--text3);display:flex;align-items:center;gap:3px"><i class="ti ti-grip-vertical" style="font-size:13px"></i> Drag rows to reorder.  Higher gifts are higher priorty.</span>`
     :'';
   document.getElementById('table-toolbar').innerHTML=`
     <div class="toolbar-left"><span class="toolbar-title">${isOwnList?'My wishlist':`${person.name}'s wishlist`}</span>${dragHint}</div>
