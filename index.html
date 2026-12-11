@@ -280,11 +280,11 @@
     <div class="section-tabs">
       <button class="section-tab active" onclick="switchTab('wishlists',this)">Wishlists</button>
       <button class="section-tab" onclick="switchTab('overview',this)">Overview</button>
-      <button class="section-tab" onclick="switchTab('piechart',this)">&#x1F967; Pie Chart</button>
+      <button class="section-tab" onclick="switchTab('claims',this)">My Claims</button>
     </div>
 
-    <div id="tab-piechart" style="display:none;">
-      <div class="overview-wrap" id="piechart-content"></div>
+    <div id="tab-claims" style="display:none;">
+      <div class="overview-wrap" id="claims-content"></div>
     </div>
 
     <div id="tab-wishlists">
@@ -353,6 +353,11 @@
         </div>
         <hr class="help-divider">
         <div class="help-section">
+          <h4><i class="ti ti-list-check"></i> My Claims</h4>
+          <p>The My Claims tab lists every gift you have claimed, grouped by who it is for, so you can see your shopping list at a glance. Use Unclaim to release a gift.</p>
+        </div>
+        <hr class="help-divider">
+        <div class="help-section">
           <h4><i class="ti ti-bulb"></i> Gift ideas</h4>
           <p>Click "Add idea" when viewing someone else's list to suggest a gift. Ideas are hidden from the recipient but visible to everyone else. Anyone can edit or claim an idea.</p>
         </div>
@@ -417,7 +422,7 @@ let state = {
   nextId:6, nextPersonId:5,
   selectedPersonId:1, currentUser:'Mom',
   editingGiftId:null, pendingDeletePersonId:null, modalMode:'own',
-  showArchive:false, sortCol:'', sortDir:'asc', pieGrouping:'person',
+  showArchive:false, sortCol:'', sortDir:'asc',
 };
 
 // Firebase
@@ -431,11 +436,11 @@ function initFirebase(){
     db.ref('giftmanager').on('value', snap=>{
       const data=snap.val();
       if(data){
-        const {currentUser:cu,selectedPersonId:sel,showArchive:sa,sortCol:sc,sortDir:sd,pieGrouping:pg}=state;
+        const {currentUser:cu,selectedPersonId:sel,showArchive:sa,sortCol:sc,sortDir:sd}=state;
         state=Object.assign({},state,{
           people:data.people||state.people, gifts:data.gifts||state.gifts,
           nextId:data.nextId||state.nextId, nextPersonId:data.nextPersonId||state.nextPersonId,
-          currentUser:cu,selectedPersonId:sel,showArchive:sa,sortCol:sc,sortDir:sd,pieGrouping:pg,
+          currentUser:cu,selectedPersonId:sel,showArchive:sa,sortCol:sc,sortDir:sd,
         });
         state.gifts=state.gifts.map(g=>({comment:'',archived:false,...g}));
         ensureSortOrder();
@@ -511,12 +516,12 @@ function switchTab(tab,btn){
   btn.classList.add('active');
   document.getElementById('tab-wishlists').style.display=tab==='wishlists'?'block':'none';
   document.getElementById('tab-overview').style.display=tab==='overview'?'block':'none';
-  document.getElementById('tab-piechart').style.display=tab==='piechart'?'block':'none';
+  document.getElementById('tab-claims').style.display=tab==='claims'?'block':'none';
   if(tab==='overview')renderOverview();
-  if(tab==='piechart')renderPieChart();
+  if(tab==='claims')renderClaims();
 }
 
-function renderApp(){renderUserSelect();renderPersonTabs();renderWishlist();}
+function renderApp(){renderUserSelect();renderPersonTabs();renderWishlist();refreshClaimsIfVisible();}
 
 function renderUserSelect(){
   document.getElementById('current-user-select').innerHTML=state.people.map(p=>`<option value="${p.name}"${p.name===state.currentUser?' selected':''}>${p.name}</option>`).join('');
@@ -755,7 +760,7 @@ function renderWishlist(){
 function toggleClaim(giftId,checked){
   const g=state.gifts.find(g=>g.id===giftId);if(!g)return;
   g.claimed=checked;g.claimedBy=checked?state.currentUser:'';
-  save();renderPersonTabs();renderWishlist();
+  save();renderPersonTabs();renderWishlist();refreshClaimsIfVisible();
 }
 function toggleArchive(id){
   const g=state.gifts.find(g=>g.id===id);if(!g)return;
@@ -845,59 +850,50 @@ function renderOverview(){
     </table>`;
 }
 
-// Pie Chart
-function renderPieChart(){
-  const el=document.getElementById('piechart-content');
-  const activeGifts=state.gifts.filter(g=>!g.archived&&!g.isSuggestion);
-  if(!activeGifts.length){
-    el.innerHTML=`<div style="text-align:center;padding:3rem;color:var(--text2)"><div style="font-size:50px;margin-bottom:.5rem">&#x1F967;</div><div>No gifts yet to chart!</div></div>`;
+// My Claims
+function refreshClaimsIfVisible(){
+  const el=document.getElementById('tab-claims');
+  if(el&&el.style.display!=='none')renderClaims();
+}
+function unclaimFromClaims(id){
+  const g=state.gifts.find(g=>g.id===id);if(!g)return;
+  g.claimed=false;g.claimedBy='';
+  save();renderPersonTabs();renderWishlist();renderClaims();
+}
+function renderClaims(){
+  const el=document.getElementById('claims-content');
+  const mine=state.gifts.filter(g=>g.claimed&&g.claimedBy===state.currentUser&&!g.archived);
+  if(!mine.length){
+    el.innerHTML=`<div class="table-empty"><i class="ti ti-gift"></i>You haven't claimed any gifts yet.<br>Open someone's wishlist and tick the box next to a gift to claim it.</div>`;
     return;
   }
-  const GROUPINGS=[
-    {key:'person', label:'By person',  fn:g=>state.people.find(p=>p.id===g.personId)?.name||'Unknown'},
-    {key:'claimed',label:'By status',  fn:g=>g.claimed?'Claimed':'Unclaimed'},
-  ];
-  const currentGrouping=state.pieGrouping||'person';
-  const PALETTE=['#D4537E','#4F86C6','#5BAD72','#E8A838','#8B6BBE','#E06B5A','#3DAAA8','#C2845A','#6B8E6B','#B05A8A','#7A9EC2','#D4A017'];
-  const groupFn=GROUPINGS.find(g=>g.key===currentGrouping).fn;
-  const counts={};
-  activeGifts.forEach(g=>{const k=groupFn(g);counts[k]=(counts[k]||0)+1;});
-  const total=activeGifts.length;
-  const slices=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([label,count],i)=>({label,count,pct:count/total,color:PALETTE[i%PALETTE.length]}));
-  const CX=160,CY=160,R=130,IR=55;
-  let angle=-Math.PI/2;
-  function polarToXY(cx,cy,r,a){return[cx+r*Math.cos(a),cy+r*Math.sin(a)];}
-  const paths=slices.map(s=>{
-    const start=angle,sweep=s.pct*2*Math.PI;
-    angle+=sweep;
-    const end=angle;
-    const[x1,y1]=polarToXY(CX,CY,R,start);
-    const[x2,y2]=polarToXY(CX,CY,R,end);
-    const[ix1,iy1]=polarToXY(CX,CY,IR,start);
-    const[ix2,iy2]=polarToXY(CX,CY,IR,end);
-    const large=sweep>Math.PI?1:0;
-    const mid=start+sweep/2;
-    const[lx,ly]=polarToXY(CX,CY,R*0.68,mid);
-    return{...s,d:`M${x1},${y1} A${R},${R} 0 ${large},1 ${x2},${y2} L${ix2},${iy2} A${IR},${IR} 0 ${large},0 ${ix1},${iy1} Z`,lx,ly};
-  });
-  const svgPaths=paths.map(s=>{
-    const pctLabel=s.pct>0.04?`<text x="${s.lx}" y="${s.ly}" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="600" fill="white" style="pointer-events:none">${Math.round(s.pct*100)}%</text>`:'';
-    return `<path d="${s.d}" fill="${s.color}" stroke="var(--bg)" stroke-width="2" opacity="0.92"><title>${s.label}: ${s.count} gift${s.count!==1?'s':''} (${Math.round(s.pct*100)}%)</title></path>${pctLabel}`;
+  const groups=state.people.map(p=>({person:p,gifts:mine.filter(g=>g.personId===p.id).sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0))})).filter(x=>x.gifts.length);
+  const n=mine.length;
+  const sections=groups.map(({person,gifts})=>{
+    const col=AVATAR_COLORS[person.color%AVATAR_COLORS.length];
+    const rows=gifts.map(g=>{
+      const link=g.link?`<a href="${g.link}" target="_blank" class="link-btn" title="View link"><i class="ti ti-external-link"></i></a>`:'';
+      const idea=g.isSuggestion?` <span class="tag idea">idea</span>`:'';
+      const note=g.comment?`<div style="font-size:13px;color:var(--text2);font-style:italic">${g.comment.replace(/\n/g,' &middot; ')}</div>`:'';
+      return `<tr>
+        <td><div class="cell-name">${g.name}${idea}</div>${note}</td>
+        <td style="color:var(--text2);white-space:nowrap">${g.price||''}</td>
+        <td style="text-align:center">${link}</td>
+        <td style="text-align:right"><button class="btn-sm" onclick="unclaimFromClaims(${g.id})" title="Release this gift so others can claim it"><i class="ti ti-x"></i> Unclaim</button></td>
+      </tr>`;
+    }).join('');
+    return `<div style="margin-bottom:1.25rem">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:28px;height:28px;border-radius:50%;background:${col.bg};color:${col.color};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">${getInitials(person.name)}</div>
+        <div style="font-size:16px;font-weight:600">${person.name}</div>
+        <span class="tag wishlist">${gifts.length} gift${gifts.length!==1?'s':''}</span>
+      </div>
+      <table class="overview-table"><tbody>${rows}</tbody></table>
+    </div>`;
   }).join('');
-  const centreLabel=`<text x="${CX}" y="${CY-8}" text-anchor="middle" font-size="26" font-weight="700" fill="var(--text)">${total}</text><text x="${CX}" y="${CY+13}" text-anchor="middle" font-size="11" fill="var(--text2)">total gifts</text>`;
-  const legend=slices.map(s=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:0.5px solid var(--border)"><div style="width:12px;height:12px;border-radius:3px;background:${s.color};flex-shrink:0"></div><div style="flex:1;font-size:15px">${s.label}</div><div style="font-size:14px;color:var(--text2);font-weight:600">${s.count}</div><div style="font-size:14px;color:var(--text3);width:36px;text-align:right">${Math.round(s.pct*100)}%</div></div>`).join('');
-  const toggles=GROUPINGS.map(g=>`<button onclick="state.pieGrouping='${g.key}';renderPieChart()" style="padding:5px 12px;font-size:14px;border-radius:20px;border:0.5px solid var(--border2);background:${currentGrouping===g.key?'var(--pink)':'none'};color:${currentGrouping===g.key?'#fff':'var(--text2)'};cursor:pointer;font-family:var(--font);transition:all .15s">${g.label}</button>`).join('');
-  el.innerHTML=`<div style="display:flex;align-items:flex-start;gap:2rem;flex-wrap:wrap">
-    <div style="flex-shrink:0">
-      <svg viewBox="0 0 320 320" width="320" height="320" style="display:block">${svgPaths}${centreLabel}</svg>
-      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:0.5rem">${toggles}</div>
-    </div>
-    <div style="flex:1;min-width:200px;align-self:center">
-      <div style="font-size:13px;font-weight:600;margin-bottom:0.5rem;color:var(--text2);text-transform:uppercase;letter-spacing:.05em">Legend</div>
-      ${legend}
-    </div>
-  </div>`;
+  el.innerHTML=`<div style="font-size:15px;color:var(--text2);margin-bottom:1rem">${state.currentUser}, you've claimed <strong style="color:var(--text)">${n}</strong> gift${n!==1?'s':''} for <strong style="color:var(--text)">${groups.length}</strong> ${groups.length!==1?'people':'person'}.</div>${sections}`;
 }
+
 
 localLoad();
 ensureSortOrder();
