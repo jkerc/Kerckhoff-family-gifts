@@ -820,32 +820,43 @@ function saveGift(){
 
 // Overview
 function renderOverview(){
-  const active=state.gifts.filter(g=>!g.isSuggestion&&!g.archived);
-  const totalGifts=active.length, totalClaimed=active.filter(g=>g.claimed).length;
-  const rows=state.people.map(p=>{
-    const gifts=active.filter(g=>g.personId===p.id),claimed=gifts.filter(g=>g.claimed).length;
-    const col=AVATAR_COLORS[p.color%AVATAR_COLORS.length],pct=gifts.length?Math.round(claimed/gifts.length*100):0;
+  // Counts include wishes and ideas. On your own row, ideas and claims stay hidden so surprises aren't spoiled.
+  const live=state.gifts.filter(g=>!g.archived);
+  const stats=state.people.map(p=>{
+    const mine=p.name===state.currentUser;
+    const mineGifts=live.filter(g=>g.personId===p.id);
+    const wishes=mineGifts.filter(g=>!g.isSuggestion);
+    const ideas=mine?[]:mineGifts.filter(g=>g.isSuggestion);
+    const all=mine?wishes:mineGifts;
+    return {p,mine,wishes:wishes.length,ideas:ideas.length,total:all.length,claimed:mine?0:all.filter(g=>g.claimed).length};
+  });
+  const totalGifts=stats.reduce((a,s)=>a+s.total,0), totalClaimed=stats.reduce((a,s)=>a+s.claimed,0);
+  const rows=stats.map(s=>{
+    const p=s.p,col=AVATAR_COLORS[p.color%AVATAR_COLORS.length],pct=s.total?Math.round(s.claimed/s.total*100):0;
+    const dash=`<span style="color:var(--text3)">&ndash;</span>`;
     return `<tr>
       <td><div style="display:flex;align-items:center;gap:7px">
         <div style="width:26px;height:26px;border-radius:50%;background:${col.bg};color:${col.color};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">${getInitials(p.name)}</div>
         ${p.name}
       </div></td>
-      <td style="text-align:center">${gifts.length}</td>
-      <td style="text-align:center">${claimed}</td>
-      <td><div class="progress-bar-wrap">
+      <td style="text-align:center">${s.wishes}</td>
+      <td style="text-align:center">${s.mine?dash:s.ideas}</td>
+      <td style="text-align:center;font-weight:600">${s.total}</td>
+      <td style="text-align:center">${s.mine?dash:s.claimed}</td>
+      <td>${s.mine?'':`<div class="progress-bar-wrap">
         <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
         <span style="font-size:13px;color:var(--text2);white-space:nowrap">${pct}%</span>
-      </div></td>
+      </div>`}</td>
     </tr>`;
   }).join('');
   document.getElementById('overview-content').innerHTML=`
     <div class="stat-grid">
       <div class="stat-card"><div class="stat-label">Family members</div><div class="stat-value">${state.people.length}</div></div>
-      <div class="stat-card"><div class="stat-label">Active wishes</div><div class="stat-value">${totalGifts}</div></div>
+      <div class="stat-card"><div class="stat-label">Wishes + ideas</div><div class="stat-value">${totalGifts}</div></div>
       <div class="stat-card"><div class="stat-label">Gifts claimed</div><div class="stat-value" style="color:var(--pink)">${totalClaimed}</div></div>
     </div>
     <table class="overview-table">
-      <thead><tr><th>Person</th><th style="text-align:center">Wishes</th><th style="text-align:center">Claimed</th><th>Progress</th></tr></thead>
+      <thead><tr><th>Person</th><th style="text-align:center">Wishes</th><th style="text-align:center">Ideas</th><th style="text-align:center">Total</th><th style="text-align:center">Claimed</th><th>Progress</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
 }
